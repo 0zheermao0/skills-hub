@@ -1,0 +1,13 @@
+node_modules/
+.opencode/node_modules/
+.opencode/package-lock.json
+dist/
+.skills-hub/
+.stitch/designs/
+.DS_Store
+*.log
+.env
+.env.*
+coverage/
+.vite/
+*.tsbuildinfo
