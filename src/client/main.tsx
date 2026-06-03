@@ -73,6 +73,10 @@ function App() {
   }, [config?.hubPath]);
 
   useEffect(() => {
+    setSelectedSkills([]);
+  }, [config?.projectPath]);
+
+  useEffect(() => {
     if (config && activeAgents.length) void refreshLinkStates();
   }, [config?.hubPath, config?.projectPath, activeAgents.join("|"), skills.map((skill) => skill.relativePath).join("|")]);
 
@@ -161,8 +165,40 @@ function App() {
     });
   }, [skills, search, filter, linkStates, activeAgents]);
 
-  function toggleAgent(agentId: AgentId) {
-    setActiveAgents((current) => (current.includes(agentId) ? current.filter((id) => id !== agentId) : [...current, agentId]));
+  async function toggleAgent(agentId: AgentId) {
+    const isActive = activeAgents.includes(agentId);
+    if (isActive) {
+      setActiveAgents((current) => current.filter((id) => id !== agentId));
+      if (config && selectedSkills.length) {
+        setBusy(true);
+        try {
+          const result = await api<OperationResponse>("/api/links", {
+            method: "POST",
+            body: JSON.stringify({
+              mode: "unlink",
+              hubPath: config.hubPath,
+              projectPath: config.projectPath,
+              agentIds: [agentId],
+              skillRelativePaths: selectedSkills,
+              dryRun: false,
+              replaceConflictingSymlinks: replaceSymlinks
+            })
+          });
+          const changed = result.results.filter((item) => item.changed).length;
+          setLog((current) => [
+            `${new Date().toLocaleTimeString()} Auto-unlink ${agentId}: ${changed}/${result.results.length} removed`,
+            ...current
+          ]);
+          await refreshLinkStates();
+        } catch (error) {
+          setLog((current) => [`Error auto-unlinking ${agentId}: ${error instanceof Error ? error.message : String(error)}`, ...current]);
+        } finally {
+          setBusy(false);
+        }
+      }
+    } else {
+      setActiveAgents((current) => [...current, agentId]);
+    }
   }
 
   function toggleSkill(skillPath: string) {
@@ -279,7 +315,7 @@ function App() {
             <div className="agent-stack">
               {agents.map((agent) => (
                 <div key={agent.id} className={`agent-tile ${activeAgents.includes(agent.id) ? "active" : ""} ${focusPanel === "agents" ? "editable" : ""}`}>
-                  <button className="agent-select-button" onClick={() => toggleAgent(agent.id)} title={`Toggle ${agent.name}`}>
+                  <button className="agent-select-button" onClick={() => { void toggleAgent(agent.id); }} title={`Toggle ${agent.name}`}>
                     <span>
                       <span className="agent-name">{agent.name}</span>
                       {focusPanel !== "agents" ? <code className="agent-template">{agent.targetTemplate}</code> : null}
